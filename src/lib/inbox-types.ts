@@ -41,6 +41,7 @@ export interface Lead {
     lastAction: string | null;
     nextAction: string | null;
   };
+  ai?: { state: string; pausedBy: string | null; pausedAt: string | null; reason: string | null; events: { at: string; action: string; actor: string | null; reason: string | null }[] };
   history: HistoryItem[];
   messages: ChatMessage[];
 }

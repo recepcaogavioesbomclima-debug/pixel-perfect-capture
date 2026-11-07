@@ -1,3 +1,4 @@
+import { AI_STATE_LABEL } from "@/lib/ai-guard";
 import { ArrowLeft, Bot, Check, CheckCheck, Clock, Info, Paperclip, Send, Smile, UserCheck, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -33,6 +34,9 @@ export function ChatPanel({
   infoOpen,
   onSend,
   onClaim,
+  onTyping,
+  onReactivate,
+  onManagerPause,
 }: {
   lead: Lead;
   onBack: () => void;
@@ -40,6 +44,9 @@ export function ChatPanel({
   infoOpen: boolean;
   onSend: (text: string) => void;
   onClaim: () => void;
+  onTyping?: () => void;
+  onReactivate?: () => void;
+  onManagerPause?: () => void;
 }) {
   const [text, setText] = useState("");
   const [showQuick, setShowQuick] = useState(false);
@@ -95,6 +102,28 @@ export function ChatPanel({
         <div className="flex items-center gap-2 border-b border-border bg-muted px-4 py-2 text-xs text-muted-foreground sm:hidden">
           <Bot className="h-3.5 w-3.5" /> Automação atendendo
           <button onClick={onClaim} className="ml-auto rounded-md bg-primary px-2.5 py-1 font-semibold text-primary-foreground">Assumir</button>
+        </div>
+      )}
+
+      {lead.ai && (
+        <div className={cn("border-b border-border px-4 py-2 text-xs", lead.ai.state.startsWith("PAUSED") ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Bot className="h-3.5 w-3.5" />
+            <span className="font-semibold">{AI_STATE_LABEL[lead.ai.state] ?? lead.ai.state}</span>
+            {lead.ai.pausedBy && <span>· por {lead.ai.pausedBy}{lead.ai.pausedAt ? ` em ${new Date(lead.ai.pausedAt).toLocaleString("pt-BR")}` : ""}{lead.ai.reason ? ` — ${lead.ai.reason}` : ""}</span>}
+            <span className="ml-auto flex gap-2">
+              {lead.ai.state.startsWith("PAUSED") ? (
+                <button onClick={onReactivate} className="rounded-md bg-primary px-2.5 py-1 font-semibold text-primary-foreground">Reativar IA</button>
+              ) : (
+                <button onClick={onManagerPause} className="rounded-md border border-input bg-background px-2.5 py-1 font-semibold text-foreground">Pausar IA (gerente)</button>
+              )}
+            </span>
+          </div>
+          {lead.ai.events.length > 0 && (
+            <details className="mt-1"><summary className="cursor-pointer">Histórico de pausas</summary>
+              <ul className="mt-1 space-y-0.5">{lead.ai.events.map((e, i) => <li key={i}>{new Date(e.at).toLocaleString("pt-BR")} · {e.action} · {e.actor ?? "sistema"}{e.reason ? ` — ${e.reason}` : ""}</li>)}</ul>
+            </details>
+          )}
         </div>
       )}
 
@@ -183,6 +212,7 @@ export function ChatPanel({
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
+              onFocus={() => { if (!lead.ai?.state.startsWith("PAUSED")) onTyping?.(); }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();

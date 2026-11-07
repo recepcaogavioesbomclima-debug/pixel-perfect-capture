@@ -10,12 +10,13 @@ export const listInbox = createServerFn({ method: "GET" })
   .handler(async (): Promise<Lead[]> => {
     const { getDb } = await import("./db.server");
     const db = getDb();
-    const [msgs, leads, ai, interest, execs] = await Promise.all([
+    const [msgs, leads, ai, interest, execs, evs] = await Promise.all([
       db.from("messages").select("id,phone,direction,content,status,created_at,execution_id").order("created_at", { ascending: false }).limit(2000),
       db.from("leads").select("phone,name,created_at"),
-      db.from("contact_ai").select("phone,paused,assigned_name,assigned_at"),
+      db.from("contact_ai").select("phone,paused,assigned_name,assigned_at,ai_state,paused_by_name,paused_at,pause_reason"),
       db.from("lead_interest").select("phone,score,hot,reasons,level"),
       db.from("automation_executions").select("phone,status,current_step,next_run_at,last_error,automation_id,automations(name)").order("created_at", { ascending: false }),
+      db.from("ai_events").select("phone,action,actor,reason,created_at").order("created_at", { ascending: false }).limit(1000),
     ]);
     const byPhone = new Map<string, any[]>();
     for (const m of msgs.data ?? []) {
@@ -57,6 +58,13 @@ export const listInbox = createServerFn({ method: "GET" })
           lastAction: ex?.last_error ?? null,
           nextAction: ex && ["PENDING", "RUNNING", "WAITING"].includes(ex.status) ? `Próxima execução ${new Date(ex.next_run_at).toLocaleString("pt-BR")}` : null,
         },
+        ai: {
+          state: (c as any)?.ai_state ?? "ACTIVE",
+          pausedBy: (c as any)?.paused_by_name ?? null,
+          pausedAt: (c as any)?.paused_at ?? null,
+          reason: (c as any)?.pause_reason ?? null,
+          events: ((evs.data ?? []) as any[]).filter((e) => e.phone === phone).slice(0, 10).map((e) => ({ at: e.created_at, action: e.action, actor: e.actor, reason: e.reason })),
+        },
         history: [
           ...(lead ? [{ at: lead.created_at, label: "Lead criado" }] : []),
           ...(c?.assigned_at ? [{ at: c.assigned_at, label: `${c.assigned_name} assumiu o atendimento` }] : []),
@@ -78,7 +86,9 @@ export const listInbox = createServerFn({ method: "GET" })
 export const sendInboxMessage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ phone: z.string().min(8).max(40), content: z.string().min(1).max(4000), key: z.string().uuid() }).parse(d))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    // Mensagem manual pausa a IA antes do envio.
+    await (context.supabase as any).rpc("ai_pause", { _phone: data.phone, _kind: "HUMAN", _reason: "Mensagem manual do atendente" });
     const { sendMessageIdempotent } = await import("./engine.server");
     try {
       await sendMessageIdempotent({ phone: data.phone, content: data.content, idempotencyKey: `inbox:${data.key}` });

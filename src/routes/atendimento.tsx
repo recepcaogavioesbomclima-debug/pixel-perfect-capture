@@ -8,7 +8,7 @@ import { ChatPanel } from "@/components/inbox/ChatPanel";
 import { LeadInfoPanel } from "@/components/inbox/LeadInfoPanel";
 import { LeadList } from "@/components/inbox/LeadList";
 import { supabase } from "@/integrations/supabase/client";
-import { claimConversation } from "@/lib/handoff.functions";
+import { claimConversation, pauseAi, reactivateAi } from "@/lib/handoff.functions";
 import { listInbox, sendInboxMessage } from "@/lib/inbox.functions";
 import type { Lead } from "@/lib/inbox-types";
 import { cn } from "@/lib/utils";
@@ -64,6 +64,12 @@ function Inbox({ signedIn }: { signedIn: boolean }) {
   const fetchInbox = useServerFn(listInbox);
   const sendFn = useServerFn(sendInboxMessage);
   const claimFn = useServerFn(claimConversation);
+  const pauseFn = useServerFn(pauseAi);
+  const reactFn = useServerFn(reactivateAi);
+  const aiAction = async (fn: () => Promise<unknown>, msg: string) => {
+    try { await fn(); setNotice(msg); } catch { setNotice("Não foi possível alterar a IA. Entre com sua conta de atendente."); }
+    qc.invalidateQueries({ queryKey: ["inbox"] });
+  };
   const { data: leads = [], error } = useQuery({ queryKey: ["inbox"], queryFn: () => fetchInbox(), refetchInterval: 5000, enabled: signedIn });
   useEffect(() => {
     if (!signedIn) return;
@@ -120,7 +126,10 @@ function Inbox({ signedIn }: { signedIn: boolean }) {
         </div>
         <main className={cn("h-full min-w-0 flex-1", !lead && "hidden md:block")}>
           {lead ? (
-            <ChatPanel lead={lead} onBack={() => setSelected(null)} onInfo={() => setInfoOpen((o) => !o)} infoOpen={infoOpen} onSend={send} onClaim={claim} />
+            <ChatPanel lead={lead} onBack={() => setSelected(null)} onInfo={() => setInfoOpen((o) => !o)} infoOpen={infoOpen} onSend={send} onClaim={claim}
+              onTyping={() => aiAction(() => pauseFn({ data: { phone: lead.phone, kind: "HUMAN", reason: "Atendente começou a digitar" } }), "IA pausada: você está atendendo.")}
+              onManagerPause={() => aiAction(() => pauseFn({ data: { phone: lead.phone, kind: "MANAGER", reason: "Pausa do gerente" } }), "IA pausada pelo gerente.")}
+              onReactivate={() => aiAction(() => reactFn({ data: { phone: lead.phone } }), "IA reativada.")} />
           ) : (
             <div className="chat-bg flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
               <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-send">

@@ -96,9 +96,13 @@ export function MessageAlerts() {
     return data ?? null;
   };
 
-  // Entrega principal: consulta o servidor a cada 2s (funciona com ou sem login)
+  // Alertas contêm telefone e prévia da mensagem: só atendentes autorizados consultam.
   const pollFn = useServerFn(listRecentAlerts);
   useEffect(() => {
+    if (!signedIn) {
+      setAlerts([]);
+      return;
+    }
     let cursor: string | null = null;
     let stop = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -118,7 +122,7 @@ export function MessageAlerts() {
       stop = true;
       clearTimeout(timer);
     };
-  }, [pollFn, ingest]);
+  }, [pollFn, ingest, signedIn]);
 
   // Entrega instantânea extra para atendentes logados (tempo real)
   useEffect(() => {

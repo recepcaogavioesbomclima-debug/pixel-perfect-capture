@@ -1,6 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 
-export const listLeadInterest = createServerFn({ method: "GET" }).handler(async () => {
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireCrmAccess } from "./access.server";
+
+export const listLeadInterest = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+  await requireCrmAccess(context);
   const { getDb } = await import("./db.server");
   const db = getDb() as any;
   const { data, error } = await db
@@ -19,8 +25,10 @@ export const listLeadInterest = createServerFn({ method: "GET" }).handler(async 
 });
 
 export const getLeadInterest = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d: { phone: string }) => ({ phone: String(d.phone).slice(0, 40) }))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    await requireCrmAccess(context);
     const { getDb } = await import("./db.server");
     const db = getDb() as any;
     const [{ data: current }, { data: history }] = await Promise.all([
@@ -42,11 +50,13 @@ export const getInterestSettings = createServerFn({ method: "GET" }).handler(asy
 });
 
 export const saveInterestSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d: { hotThreshold: number; trendWindow: number }) => ({
     hotThreshold: Math.min(100, Math.max(1, Math.round(Number(d.hotThreshold) || 80))),
     trendWindow: Math.min(10, Math.max(1, Math.round(Number(d.trendWindow) || 3))),
   }))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    await requireCrmAccess(context);
     const { getDb } = await import("./db.server");
     const db = getDb() as any;
     const { error } = await db

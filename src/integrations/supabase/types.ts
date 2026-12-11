@@ -1093,6 +1093,25 @@ export type Database = {
         }
         Relationships: []
       }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
       webhook_events: {
         Row: {
           created_at: string
@@ -1195,6 +1214,13 @@ export type Database = {
           ok: boolean
         }[]
       }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
       reactivation_block: {
         Args: { _last?: string; _phone: string }
         Returns: string
@@ -1244,7 +1270,7 @@ export type Database = {
       sla_tick: { Args: Record<PropertyKey, never>; Returns: number }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "attendant"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1371,6 +1397,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "attendant"],
+    },
   },
 } as const

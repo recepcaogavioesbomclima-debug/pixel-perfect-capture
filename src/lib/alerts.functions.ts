@@ -1,15 +1,20 @@
 import { createServerFn } from "@tanstack/react-start";
 
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireCrmAccess } from "./access.server";
+
 /**
  * Alertas recentes de mensagens recebidas (gerados pelo gatilho em messages).
  * Usado pelo painel para exibir o bump mesmo sem atendente logado; a
  * temperatura vem junto, mas é opcional (AINDA NÃO ANALISADO quando ausente).
  */
 export const listRecentAlerts = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d: { since?: string | null }) => ({
     since: d?.since && !Number.isNaN(Date.parse(d.since)) ? new Date(d.since).toISOString() : null,
   }))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    await requireCrmAccess(context);
     const serverNow = new Date().toISOString();
     if (!data.since) return { serverNow, alerts: [] as RecentAlert[] };
     const { getDb } = await import("./db.server");

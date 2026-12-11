@@ -2,12 +2,14 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireCrmAccess } from "./access.server";
 
 /** Campanhas e itens (somente leitura, como o atendente logado). */
 export const getReactivation = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id?: string | null }) => ({ id: d?.id ?? null }))
   .handler(async ({ data, context }) => {
+    await requireCrmAccess(context);
     const sb = context.supabase;
     const { data: campaigns, error } = await sb
       .from("reactivation_campaigns").select("*").order("created_at", { ascending: false }).limit(20);
@@ -56,7 +58,8 @@ export const reviewReactivation = createServerFn({ method: "POST" })
 /** Avança a fila com a tela aberta (o agendador faz o mesmo a cada minuto). */
 export const tickReactivation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async () => {
+  .handler(async ({ context }) => {
+    await requireCrmAccess(context);
     const { runReactivationWorker } = await import("./reactivation.server");
     return runReactivationWorker();
   });

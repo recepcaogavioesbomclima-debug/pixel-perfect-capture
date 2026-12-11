@@ -2,12 +2,14 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireCrmAccess } from "./access.server";
 import type { Lead, MessageStatus, Temperature } from "./inbox-types";
 
 /** Monta a lista de conversas da Central de Atendimento a partir das tabelas reais. */
 export const listInbox = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async (): Promise<Lead[]> => {
+  .handler(async ({ context }): Promise<Lead[]> => {
+    await requireCrmAccess(context);
     const { getDb } = await import("./db.server");
     const db = getDb();
     const [msgs, leads, ai, interest, execs, evs] = await Promise.all([
@@ -87,6 +89,7 @@ export const sendInboxMessage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ phone: z.string().min(8).max(40), content: z.string().min(1).max(4000), key: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    await requireCrmAccess(context);
     // Mensagem manual pausa a IA antes do envio.
     await (context.supabase as any).rpc("ai_pause", { _phone: data.phone, _kind: "HUMAN", _reason: "Mensagem manual do atendente" });
     const { sendMessageIdempotent } = await import("./engine.server");

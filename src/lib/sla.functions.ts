@@ -2,12 +2,14 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireCrmAccess, requireSlaAdmin } from "./access.server";
 
 /** Painel do SLA: atualiza os níveis de alerta e devolve ciclos + configuração. */
 export const getSlaDashboard = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { days?: number }) => ({ days: Math.min(90, Math.max(1, Number(d?.days) || 7)) }))
   .handler(async ({ data, context }) => {
+    await requireCrmAccess(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await (supabaseAdmin as any).rpc("sla_tick");
     const since = new Date(Date.now() - data.days * 86_400_000).toISOString();
@@ -45,6 +47,7 @@ export const saveSlaSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => settingsSchema.parse(d))
   .handler(async ({ data, context }) => {
+    await requireSlaAdmin(context);
     if (data.biz_end_hour <= data.biz_start_hour) throw new Error("O fim do expediente deve ser depois do início.");
     const { error } = await (context.supabase as any)
       .from("sla_settings")

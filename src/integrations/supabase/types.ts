@@ -24,6 +24,7 @@ export type Database = {
           phone: string
           reason: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor?: string | null
@@ -62,6 +63,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           automation_id: string
@@ -123,6 +125,7 @@ export type Database = {
           status: string | null
           step_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           data?: Json | null
@@ -154,15 +157,16 @@ export type Database = {
       automation_steps: {
         Row: {
           automation_id: string
-          config: Json
+          config: NonNullable<Json>
           created_at: string
           id: string
           order_index: number
           type: string
         }
+        ComputedFields: never
         Insert: {
           automation_id: string
-          config?: Json
+          config?: NonNullable<Json>
           created_at?: string
           id?: string
           order_index: number
@@ -170,7 +174,7 @@ export type Database = {
         }
         Update: {
           automation_id?: string
-          config?: Json
+          config?: NonNullable<Json>
           created_at?: string
           id?: string
           order_index?: number
@@ -195,6 +199,7 @@ export type Database = {
           trigger: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -220,6 +225,7 @@ export type Database = {
           id: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           content?: string
           fallback_reply?: string
@@ -250,6 +256,7 @@ export type Database = {
           phone: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ai_state?: string
           assigned_at?: string | null
@@ -292,6 +299,7 @@ export type Database = {
           plan_name: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           converted?: boolean
           manual_followup_at?: string | null
@@ -321,6 +329,7 @@ export type Database = {
           instance_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           api_key?: string
           api_url?: string
@@ -349,6 +358,7 @@ export type Database = {
           reply_new_leads: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           context_messages?: number
           enabled?: boolean
@@ -378,6 +388,7 @@ export type Database = {
           user_id: string
           user_name: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string
@@ -405,6 +416,7 @@ export type Database = {
           preview: string | null
           received_at: string
         }
+        ComputedFields: never
         Insert: {
           contact_name?: string | null
           id?: string
@@ -442,6 +454,7 @@ export type Database = {
           priority: number
           response: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           alternatives?: string[]
@@ -473,6 +486,7 @@ export type Database = {
           trend_window: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           context_messages?: number
           hot_threshold?: number
@@ -508,11 +522,12 @@ export type Database = {
           phone: string
           previous_level: string | null
           previous_score: number | null
-          reasons: Json
+          reasons: NonNullable<Json>
           score: number
           trend: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           analyzed_at?: string | null
           chat_id?: string | null
@@ -529,7 +544,7 @@ export type Database = {
           phone: string
           previous_level?: string | null
           previous_score?: number | null
-          reasons?: Json
+          reasons?: NonNullable<Json>
           score?: number
           trend?: string
           updated_at?: string
@@ -550,7 +565,7 @@ export type Database = {
           phone?: string
           previous_level?: string | null
           previous_score?: number | null
-          reasons?: Json
+          reasons?: NonNullable<Json>
           score?: number
           trend?: string
           updated_at?: string
@@ -571,11 +586,12 @@ export type Database = {
           previous_level: string | null
           previous_score: number | null
           reason: string | null
-          reasons: Json
+          reasons: NonNullable<Json>
           score: number
           source_message_id: string | null
           trend: string
         }
+        ComputedFields: never
         Insert: {
           confidence?: number | null
           created_at?: string
@@ -589,7 +605,7 @@ export type Database = {
           previous_level?: string | null
           previous_score?: number | null
           reason?: string | null
-          reasons?: Json
+          reasons?: NonNullable<Json>
           score: number
           source_message_id?: string | null
           trend?: string
@@ -607,7 +623,7 @@ export type Database = {
           previous_level?: string | null
           previous_score?: number | null
           reason?: string | null
-          reasons?: Json
+          reasons?: NonNullable<Json>
           score?: number
           source_message_id?: string | null
           trend?: string
@@ -621,6 +637,7 @@ export type Database = {
           name: string | null
           phone: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -651,6 +668,7 @@ export type Database = {
           status: string
           type: string
         }
+        ComputedFields: never
         Insert: {
           chat_id?: string | null
           content?: string | null
@@ -693,6 +711,7 @@ export type Database = {
           id: string
           item_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor?: string | null
@@ -743,6 +762,7 @@ export type Database = {
           reference_date: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           authorized_at?: string | null
           authorized_by?: string | null
@@ -780,6 +800,7 @@ export type Database = {
           reserved_at: string
           sent_at: string | null
         }
+        ComputedFields: never
         Insert: {
           item_id: string
           phone: string
@@ -809,7 +830,7 @@ export type Database = {
           confidence: number | null
           decision: string
           error: string | null
-          evidence: Json
+          evidence: NonNullable<Json>
           id: string
           last_message_id: string | null
           message: string | null
@@ -821,17 +842,18 @@ export type Database = {
           reviewed_at: string | null
           reviewed_by: string | null
           sent_at: string | null
-          snapshot: Json
+          snapshot: NonNullable<Json>
           stage: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           analyzed_at?: string | null
           campaign_id: string
           confidence?: number | null
           decision?: string
           error?: string | null
-          evidence?: Json
+          evidence?: NonNullable<Json>
           id?: string
           last_message_id?: string | null
           message?: string | null
@@ -843,7 +865,7 @@ export type Database = {
           reviewed_at?: string | null
           reviewed_by?: string | null
           sent_at?: string | null
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
           stage?: string | null
           status?: string
         }
@@ -853,7 +875,7 @@ export type Database = {
           confidence?: number | null
           decision?: string
           error?: string | null
-          evidence?: Json
+          evidence?: NonNullable<Json>
           id?: string
           last_message_id?: string | null
           message?: string | null
@@ -865,7 +887,7 @@ export type Database = {
           reviewed_at?: string | null
           reviewed_by?: string | null
           sent_at?: string | null
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
           stage?: string | null
           status?: string
         }
@@ -888,6 +910,7 @@ export type Database = {
           tz_offset_minutes: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           days?: number[]
           end_hour?: number
@@ -930,6 +953,7 @@ export type Database = {
           updated_at: string
           wait_s: number | null
         }
+        ComputedFields: never
         Insert: {
           alert_level?: number
           attendant_at_start?: string | null
@@ -982,15 +1006,16 @@ export type Database = {
         Row: {
           created_at: string
           cycle_id: string
-          data: Json
+          data: NonNullable<Json>
           event: string
           id: string
           phone: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           cycle_id: string
-          data?: Json
+          data?: NonNullable<Json>
           event: string
           id?: string
           phone: string
@@ -998,7 +1023,7 @@ export type Database = {
         Update: {
           created_at?: string
           cycle_id?: string
-          data?: Json
+          data?: NonNullable<Json>
           event?: string
           id?: string
           phone?: string
@@ -1016,7 +1041,7 @@ export type Database = {
       sla_settings: {
         Row: {
           alerts_enabled: boolean
-          attendant_targets: Json
+          attendant_targets: NonNullable<Json>
           biz_days: number[]
           biz_end_hour: number
           biz_start_hour: number
@@ -1031,9 +1056,10 @@ export type Database = {
           updated_at: string
           warn_pct: number
         }
+        ComputedFields: never
         Insert: {
           alerts_enabled?: boolean
-          attendant_targets?: Json
+          attendant_targets?: NonNullable<Json>
           biz_days?: number[]
           biz_end_hour?: number
           biz_start_hour?: number
@@ -1050,7 +1076,7 @@ export type Database = {
         }
         Update: {
           alerts_enabled?: boolean
-          attendant_targets?: Json
+          attendant_targets?: NonNullable<Json>
           biz_days?: number[]
           biz_end_hour?: number
           biz_start_hour?: number
@@ -1076,6 +1102,7 @@ export type Database = {
           processed_at: string | null
           provider_event_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           event_type?: string | null
@@ -1105,6 +1132,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           channel_id?: string | null
           connected_number?: string | null
@@ -1132,6 +1160,7 @@ export type Database = {
           id: boolean
           token: string
         }
+        ComputedFields: never
         Insert: {
           id?: boolean
           token: string
@@ -1212,7 +1241,7 @@ export type Database = {
       release_conversation: { Args: { _phone: string }; Returns: boolean }
       sla_close: { Args: { _phone: string; _reason: string }; Returns: boolean }
       sla_elapsed: { Args: { _from: string; _to: string }; Returns: number }
-      sla_tick: { Args: never; Returns: number }
+      sla_tick: { Args: Record<PropertyKey, never>; Returns: number }
     }
     Enums: {
       [_ in never]: never

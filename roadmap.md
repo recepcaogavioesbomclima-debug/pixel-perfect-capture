@@ -1,5 +1,5 @@
 # Roadmap
-- [ ] Correção dos 11 alertas de segurança selecionados — senha protegida; resta validar as restrições de acesso
+- [x] Correção dos 11 alertas de segurança selecionados
 - [ ] QR Code real da Evolution — aguardando a URL pública do app no Blitz; a configuração atual aponta para o painel de login
 - [x] Motor de reativação: análise contextual, proteção de contatos, revisão, envio autorizado e testes
 - [x] Código importado do GitHub + banco criado

@@ -77,7 +77,7 @@ function Settings() {
         <div className="space-y-4 rounded-lg border border-border bg-card p-5">
           <label className="block space-y-1 text-sm">
             <span>URL da Evolution API</span>
-            <input className={input} value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} placeholder="https://meu-servidor.com" />
+            <input className={input} value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} placeholder="https://evolution.sua-conta.prod.page" />
           </label>
           <label className="block space-y-1 text-sm">
             <span>API Key {masked && <span className="text-muted-foreground">(atual: {masked} — deixe vazio para manter)</span>}</span>

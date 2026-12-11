@@ -4,6 +4,7 @@
  * lida apenas pelo servidor com service role.
  */
 import { getDb } from "./db.server";
+import { evolutionResponseError, extractEvolutionQr, normalizeEvolutionApiUrl } from "./evolution";
 import { ProviderError, type HealthResult, type SessionStatus } from "./whatsapp-provider.server";
 
 export interface EvolutionConfig {
@@ -35,25 +36,41 @@ export async function getEvolutionConfig(): Promise<EvolutionConfig | null> {
 }
 
 async function call(cfg: EvolutionConfig, path: string, init: { method?: string; body?: unknown } = {}) {
-  const url = `${cfg.api_url.replace(/\/$/, "")}${path}`;
+  const baseUrl = normalizeEvolutionApiUrl(cfg.api_url);
+  const url = `${baseUrl}${path}`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20_000);
   let res: Response;
   try {
     res = await fetch(url, {
       method: init.method ?? "GET",
       headers: { apikey: cfg.api_key, "Content-Type": "application/json", Accept: "application/json" },
       body: init.body !== undefined ? JSON.stringify(init.body) : null,
+      redirect: "manual",
+      signal: controller.signal,
     });
   } catch (e: any) {
-    throw new ProviderError(0, `Falha de rede ao falar com a Evolution API (${url}): ${e?.message ?? e}`);
+    if (e?.name === "AbortError" || e?.name === "TimeoutError") {
+      throw new ProviderError(0, "A Evolution API não respondeu em 20 segundos. Verifique se o app está ligado no Blitz Cloud e se a URL está acessível.");
+    }
+    throw new ProviderError(0, `Falha de rede ao falar com a Evolution API (${baseUrl}): ${e?.message ?? e}`);
+  } finally {
+    clearTimeout(timeout);
   }
+
   const text = await res.text();
-  let json: any = null;
+  const responseError = evolutionResponseError(res.status, res.headers.get("content-type") ?? "", text);
+  if (responseError) throw new ProviderError(res.status, responseError);
+
+  let json: any;
   try {
     json = text ? JSON.parse(text) : null;
   } catch {
-    json = null;
+    throw new ProviderError(res.status, "A Evolution API respondeu com sucesso, mas o conteúdo não é JSON válido. Nenhum QR Code foi aceito.");
   }
-  if (!res.ok) throw new ProviderError(res.status, text);
+  if (json === null) {
+    throw new ProviderError(res.status, "A Evolution API respondeu sem dados JSON. Nenhum QR Code foi aceito.");
+  }
   return { status: res.status, json, text };
 }
 
@@ -99,10 +116,12 @@ export function createEvolutionProvider(cfg: EvolutionConfig) {
 
     async getQRCode(): Promise<{ dataUrl: string; expiresInSeconds: number }> {
       await provider.ensureInstance();
-      const { json, status, text } = await call(cfg, `/instance/connect/${inst}`);
-      const b64 = json?.base64 ?? json?.qrcode?.base64;
-      if (typeof b64 !== "string") throw new ProviderError(status, `Evolution nao retornou QR: ${text}`);
-      return { dataUrl: b64.startsWith("data:") ? b64 : `data:image/png;base64,${b64}`, expiresInSeconds: 40 };
+      const { json, status } = await call(cfg, `/instance/connect/${inst}`);
+      const dataUrl = extractEvolutionQr(json);
+      if (!dataUrl) {
+        throw new ProviderError(status, "A Evolution API respondeu em JSON, mas não devolveu um QR Code válido. A instância pode já estar conectada ou ainda inicializando; confira o status e tente novamente.");
+      }
+      return { dataUrl, expiresInSeconds: 40 };
     },
 
     async checkNumber(phone: string) {

@@ -1,5 +1,5 @@
 # Roadmap
-- [ ] Variáveis dinâmicas nas mensagens das automações: dados atuais do lead, inserção no editor e testes
+- [x] Variáveis dinâmicas nas mensagens das automações: dados atuais do lead, inserção no editor e testes; envio real aguarda WhatsApp conectado
 - [x] Correção dos 11 alertas de segurança selecionados
 - [ ] QR Code real da Evolution — aguardando a URL pública do app no Blitz; a configuração atual aponta para o painel de login
 - [x] Motor de reativação: análise contextual, proteção de contatos, revisão, envio autorizado e testes

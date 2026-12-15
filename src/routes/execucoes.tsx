@@ -14,6 +14,8 @@ export const Route = createFileRoute("/execucoes")({
         content: "Acompanhe cada automação em andamento, etapa atual, próxima execução e registros.",
       },
       { property: "og:title", content: "Execuções · Gaviões 24h Bom Clima" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       {
         property: "og:description",
         content: "Status, etapa atual, próxima execução e logs detalhados de cada atendimento.",

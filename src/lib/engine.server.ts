@@ -1,6 +1,7 @@
 import { getDb, log, normalizePhone } from "./db.server";
 import { ProviderNotConfiguredError } from "./whatsapp-provider.server";
 import { ActiveProvider as WhatsAppProvider } from "./active-provider.server";
+import { resolveAutomationMessage } from "./automation-variables.server";
 
 const MAX_ATTEMPTS = 3;
 const RETRY_BACKOFF_SECONDS = [60, 300, 900];
@@ -23,6 +24,7 @@ interface StepRow {
 interface ExecutionRow {
   id: string;
   automation_id: string;
+  lead_id: string | null;
   phone: string;
   status: string;
   current_step: number;
@@ -524,8 +526,9 @@ async function processExecution(execution: ExecutionRow) {
         await log("RESCHEDULED_OUT_OF_WINDOW", "OK", { nextRunAt: allowedAt }, execution.id, step.id);
         return;
       }
-      const content = String(step.config?.["message"] ?? "");
-      if (!content.trim()) throw new Error("Etapa SEND_MESSAGE sem mensagem configurada");
+      const template = String(step.config?.["message"] ?? "");
+      if (!template.trim()) throw new Error("Etapa SEND_MESSAGE sem mensagem configurada");
+      const content = await resolveAutomationMessage(template, execution.lead_id, execution.phone);
       const normalizedRecipient = normalizePhone(execution.phone);
       const debug = {
         automationId: execution.automation_id,
@@ -637,7 +640,7 @@ export async function runDueExecutions(limit = 20) {
   while (processed < limit) {
     const { data: rowData, error: dueError } = await db
       .from("automation_executions")
-      .select("id, automation_id, phone, status, current_step, attempts, replied")
+      .select("id, automation_id, lead_id, phone, status, current_step, attempts, replied")
       .in("status", ["PENDING", "WAITING"])
       .lte("next_run_at", new Date().toISOString())
       .order("next_run_at", { ascending: true })

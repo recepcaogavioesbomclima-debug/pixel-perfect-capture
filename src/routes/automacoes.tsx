@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { Nav, StatusBadge } from "@/components/Nav";
 import { deleteAutomation, listAutomations, saveAutomation } from "@/lib/app.functions";
+import { AutomationMessageInput } from "@/components/AutomationMessageInput";
 
 export const Route = createFileRoute("/automacoes")({
   head: () => ({
@@ -15,6 +16,8 @@ export const Route = createFileRoute("/automacoes")({
         content: "Monte fluxos de mensagem, espera e condição para o atendimento automático.",
       },
       { property: "og:title", content: "Automações · Gaviões 24h Bom Clima" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       {
         property: "og:description",
         content: "Editor de etapas: enviar mensagem, esperar, verificar resposta e encerrar.",
@@ -204,14 +207,12 @@ function Page() {
                 </div>
 
                 {step.type === "SEND_MESSAGE" ? (
-                  <textarea
+                  <AutomationMessageInput
                     value={step.config["message"] ?? ""}
-                    onChange={(event) =>
-                      updateStep(index, { config: { ...step.config, message: event.target.value } })
+                    onChange={(message) =>
+                      updateStep(index, { config: { ...step.config, message } })
                     }
-                    rows={2}
-                    className="mt-3 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    placeholder="Mensagem enviada ao cliente"
+                    stepNumber={index + 1}
                   />
                 ) : null}
 

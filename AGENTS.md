@@ -19,3 +19,4 @@
 - Inbound alerts come from a trigger on `messages` (direction IN) into `inbound_alerts`, streamed to signed-in attendants via Realtime. Why: works for every provider webhook without touching them.
 - Inbox UI (/atendimento) reads via inbox.functions.ts and sends via sendMessageIdempotent; never demo data. Why: single real backend for every screen.
 - CRM data access requires `user_roles` (attendant or admin) checked in RLS, SQL functions and every service-role server function via `access.server.ts`; SLA settings are admin-only. Why: signed-in alone must not expose customer phones.
+- Automation message variables are rendered by `automation-variables.server.ts` from a fresh lead-ID lookup at each SEND_MESSAGE, using the shared pure renderer and existing sender. Why: keep templates reusable without stale or cross-contact data or provider changes.

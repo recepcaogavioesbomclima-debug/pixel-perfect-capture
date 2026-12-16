@@ -15,3 +15,5 @@
 - [x] Unificado com o repositório do front-end: Central de Atendimento (/atendimento) ligada aos dados reais
 - [ ] Salvar WHAPI_API_TOKEN / WHAPI_WEBHOOK_TOKEN neste projeto — aguardando usuário
 - [x] Controle de prazos (SLA): tela /sla com painel, configuração e testes
+
+- [ ] Follow-up automático com IA: espera, cancelamento, pausas, acompanhamento e testes

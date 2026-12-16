@@ -2,6 +2,7 @@ import { getDb, log, normalizePhone } from "./db.server";
 import { ProviderNotConfiguredError } from "./whatsapp-provider.server";
 import { ActiveProvider as WhatsAppProvider } from "./active-provider.server";
 import { resolveAutomationMessage } from "./automation-variables.server";
+import { FollowUpError, waitSeconds } from "./follow-up";
 
 const MAX_ATTEMPTS = 3;
 const RETRY_BACKOFF_SECONDS = [60, 300, 900];
@@ -9,6 +10,8 @@ const RETRY_BACKOFF_SECONDS = [60, 300, 900];
 export type StepType =
   | "SEND_MESSAGE"
   | "WAIT"
+  | "WAIT_FOR_REPLY"
+  | "AI_FOLLOW_UP"
   | "CHECK_CONDITION"
   | "END_AUTOMATION"
   | "PAUSE_AUTOMATION"
@@ -30,6 +33,9 @@ interface ExecutionRow {
   current_step: number;
   attempts: number;
   replied: boolean;
+  follow_up_started_at?: string | null;
+  follow_up_attempts?: number;
+  follow_up_cancelled_at?: string | null;
 }
 
 
@@ -157,7 +163,7 @@ export async function handleInboundReply(phone: string, content: string) {
   await scheduleInterest(normalized);
   const { data: executions } = await db
     .from("automation_executions")
-    .select("id, status")
+    .select("id, status, follow_up_started_at, follow_up_cancelled_at")
     .eq("phone", normalized)
     .in("status", ["PENDING", "WAITING", "RUNNING", "PAUSED", "CONVERSING"]);
 
@@ -167,13 +173,18 @@ export async function handleInboundReply(phone: string, content: string) {
       pending_reply_at: new Date(Date.now() + REPLY_DEBOUNCE_MS).toISOString(),
       updated_at: new Date().toISOString(),
     };
+    if (execution.follow_up_started_at && !execution.follow_up_cancelled_at) {
+      patch["follow_up_cancelled_at"] = new Date().toISOString();
+      patch["follow_up_cancel_reason"] = "REPLIED";
+      await log("FOLLOW_UP_CANCELLED", "OK", { reason: "REPLIED" }, execution.id);
+    }
     // PAUSED = pausado pelo usuario: registra, mas nao responde
     if (execution.status === "PAUSED") delete patch["pending_reply_at"];
     else patch["status"] = "CONVERSING";
     await db.from("automation_executions").update(patch as never).eq("id", execution.id);
     await log("REPLY_DETECTED", "OK", { phone: normalized, content }, execution.id);
   }
-  if ((executions ?? []).length) return executions!.length;
+  if ((executions ?? []).length) return executions?.length ?? 0;
   return scheduleGlobalReply(normalized, content);
 }
 
@@ -344,7 +355,7 @@ export async function runPendingReplies(limit = 10) {
         await db
           .from("automation_executions")
           .update({ status: "CANCELLED", completed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-          .eq("id", row.id);
+          .eq("id", row.id).eq("status", "CONVERSING");
         await log("AUTOMATION_CANCELLED", "OK", { reason: "cliente pediu para nao receber mensagens" }, row.id);
       }
     } catch (error: any) {
@@ -375,7 +386,7 @@ async function completeExecution(executionId: string, reason: string) {
       completed_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })
-    .eq("id", executionId);
+    .eq("id", executionId).eq("status", "RUNNING");
   await log("AUTOMATION_COMPLETED", "OK", { reason }, executionId);
 }
 
@@ -388,6 +399,7 @@ export async function sendMessageIdempotent(params: {
   /** AI/AUTOMATION passam pela trava de atendimento humano antes do envio. */
   sender?: "AI" | "AUTOMATION" | "ATTENDANT";
   expectEpoch?: number;
+  expectNoReplySince?: string;
 }): Promise<{ skipped: boolean; blocked?: string; providerMessageId?: string; providerResponse?: unknown }> {
   const db = getDb();
   const phone = normalizePhone(params.phone);
@@ -395,6 +407,15 @@ export async function sendMessageIdempotent(params: {
   const automatic = sender !== "ATTENDANT";
   const guard = async () => {
     if (!automatic) return null;
+    if (params.expectNoReplySince && params.executionId) {
+      const [{ data: execution, error: executionError }, { data: inbound, error: inboundError }] = await Promise.all([
+        db.from("automation_executions").select("status, replied, follow_up_cancelled_at").eq("id", params.executionId).maybeSingle(),
+        db.from("messages").select("id").eq("phone", phone).eq("direction", "IN").gte("created_at", params.expectNoReplySince).limit(1).maybeSingle(),
+      ]);
+      if (executionError || inboundError) throw new FollowUpError("Não foi possível verificar se houve resposta.");
+      if (execution?.replied || execution?.follow_up_cancelled_at || inbound) return "REPLIED";
+      if (execution?.status !== "RUNNING") return "EXECUTION_STOPPED";
+    }
     const [{ data: c }, { data: cc }] = await Promise.all([
       (db as any).from("contact_ai").select("paused, assigned_to, pause_epoch").eq("phone", phone).maybeSingle(),
       (db as any).from("contact_commercial").select("opt_out").eq("phone", phone).maybeSingle(),
@@ -475,8 +496,21 @@ export async function sendMessageIdempotent(params: {
 }
 
 /** Processa UMA etapa da execucao. */
-async function processExecution(execution: ExecutionRow) {
+export async function processExecution(execution: ExecutionRow) {
   const db = getDb();
+  if (execution.follow_up_started_at) {
+    const [{ data: fresh, error }, { data: inbound, error: inboundError }] = await Promise.all([
+      db.from("automation_executions").select("status, replied, follow_up_cancelled_at").eq("id", execution.id).maybeSingle(),
+      db.from("messages").select("id").eq("phone", normalizePhone(execution.phone)).eq("direction", "IN").gte("created_at", execution.follow_up_started_at).limit(1).maybeSingle(),
+    ]);
+    if (error || inboundError) throw new FollowUpError("Não foi possível verificar a conversa.");
+    if (fresh?.replied || fresh?.follow_up_cancelled_at || inbound) {
+      await db.from("automation_executions").update({ replied: true, status: "CONVERSING", follow_up_cancelled_at: new Date().toISOString(), follow_up_cancel_reason: "REPLIED" }).eq("id", execution.id).eq("status", "RUNNING");
+      await log("FOLLOW_UP_CANCELLED", "OK", { reason: "REPLIED" }, execution.id);
+      return;
+    }
+    if (fresh?.status !== "RUNNING") return;
+  }
   const steps = await loadSteps(execution.automation_id);
   const step = steps[execution.current_step];
 
@@ -496,11 +530,12 @@ async function processExecution(execution: ExecutionRow) {
         last_error: null,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", execution.id);
+      .eq("id", execution.id).eq("status", "RUNNING");
   };
 
   switch (step.type) {
-    case "SEND_MESSAGE": {
+    case "SEND_MESSAGE":
+    case "AI_FOLLOW_UP": {
       if (await isHumanHandling(execution.phone)) {
         await db
           .from("automation_executions")
@@ -509,7 +544,7 @@ async function processExecution(execution: ExecutionRow) {
             next_run_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
             updated_at: new Date().toISOString(),
           })
-          .eq("id", execution.id);
+          .eq("id", execution.id).eq("status", "RUNNING");
         await log("SKIPPED_HUMAN_HANDLING", "OK", { phone: execution.phone }, execution.id, step.id);
         return;
       }
@@ -522,13 +557,24 @@ async function processExecution(execution: ExecutionRow) {
             next_run_at: allowedAt.toISOString(),
             updated_at: new Date().toISOString(),
           })
-          .eq("id", execution.id);
+          .eq("id", execution.id).eq("status", "RUNNING");
         await log("RESCHEDULED_OUT_OF_WINDOW", "OK", { nextRunAt: allowedAt }, execution.id, step.id);
         return;
       }
+      const isFollowUp = step.type === "AI_FOLLOW_UP";
+      if (isFollowUp && !execution.follow_up_started_at) throw new FollowUpError("Adicione AGUARDAR RESPOSTA antes do follow-up com IA.");
       const template = String(step.config?.["message"] ?? "");
-      if (!template.trim()) throw new Error("Etapa SEND_MESSAGE sem mensagem configurada");
-      const content = await resolveAutomationMessage(template, execution.lead_id, execution.phone);
+      if (!isFollowUp && !template.trim()) throw new Error("Etapa SEND_MESSAGE sem mensagem configurada");
+      let content: string;
+      if (isFollowUp) {
+        const { data: alreadySent } = await db.from("messages").select("content").eq("idempotency_key", `exec:${execution.id}:step:${step.id}`).eq("status", "SENT").maybeSingle();
+        if (alreadySent?.content) content = alreadySent.content;
+        else {
+          await log("FOLLOW_UP_GENERATING", "RUNNING", { attempt: (execution.follow_up_attempts ?? 0) + 1 }, execution.id, step.id);
+          const { generateFollowUp } = await import("./follow-up.server");
+          content = await generateFollowUp(execution.phone, execution.lead_id, (execution.follow_up_attempts ?? 0) + 1);
+        }
+      } else content = await resolveAutomationMessage(template, execution.lead_id, execution.phone);
       const normalizedRecipient = normalizePhone(execution.phone);
       const debug = {
         automationId: execution.automation_id,
@@ -550,9 +596,11 @@ async function processExecution(execution: ExecutionRow) {
         idempotencyKey: `exec:${execution.id}:step:${step.id}`,
         executionId: execution.id,
         sender: "AUTOMATION",
+        ...(execution.follow_up_started_at ? { expectNoReplySince: execution.follow_up_started_at } : {}),
       });
       if (sent.blocked) {
-        await db.from("automation_executions").update({ next_run_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(), last_error: `Envio bloqueado: ${sent.blocked}` } as never).eq("id", execution.id);
+        if (sent.blocked === "REPLIED" || sent.blocked === "EXECUTION_STOPPED") return;
+        await db.from("automation_executions").update({ status: "WAITING", next_run_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(), last_error: `Envio bloqueado: ${sent.blocked}` } as never).eq("id", execution.id).eq("status", "RUNNING");
         return;
       }
       if (!sent.providerMessageId) {
@@ -577,7 +625,22 @@ async function processExecution(execution: ExecutionRow) {
         execution.id,
         step.id,
       );
+      if (isFollowUp) {
+        await db.from("automation_executions").update({ follow_up_attempts: (execution.follow_up_attempts ?? 0) + 1 }).eq("id", execution.id);
+        await log("FOLLOW_UP_SENT", "OK", { attempt: (execution.follow_up_attempts ?? 0) + 1, providerMessageId: sent.providerMessageId }, execution.id, step.id);
+      }
       await advance(new Date(), "PENDING");
+      return;
+    }
+    case "WAIT_FOR_REPLY": {
+      const seconds = waitSeconds(step.config?.["seconds"]);
+      const startedAt = new Date().toISOString();
+      const { data: fresh, error } = await db.from("automation_executions").select("replied, follow_up_cancelled_at").eq("id", execution.id).maybeSingle();
+      if (error) throw error;
+      if (fresh?.replied || fresh?.follow_up_cancelled_at) return;
+      const nextRunAt = new Date(Date.parse(startedAt) + seconds * 1000).toISOString();
+      await db.from("automation_executions").update({ current_step: execution.current_step + 1, status: "WAITING", next_run_at: nextRunAt, follow_up_started_at: execution.follow_up_started_at ?? startedAt, attempts: 0, last_error: null, updated_at: startedAt }).eq("id", execution.id).eq("status", "RUNNING").eq("replied", false);
+      await log("FOLLOW_UP_WAIT_SCHEDULED", "OK", { seconds, nextRunAt, startedAt }, execution.id, step.id);
       return;
     }
     case "WAIT": {
@@ -616,6 +679,7 @@ async function processExecution(execution: ExecutionRow) {
         .from("automation_executions")
         .update({
           status: "PAUSED",
+          paused_at: new Date().toISOString(),
           current_step: execution.current_step + 1,
           updated_at: new Date().toISOString(),
         })
@@ -640,7 +704,7 @@ export async function runDueExecutions(limit = 20) {
   while (processed < limit) {
     const { data: rowData, error: dueError } = await db
       .from("automation_executions")
-      .select("id, automation_id, lead_id, phone, status, current_step, attempts, replied")
+      .select("id, automation_id, lead_id, phone, status, current_step, attempts, replied, follow_up_started_at, follow_up_attempts, follow_up_cancelled_at")
       .in("status", ["PENDING", "WAITING"])
       .lte("next_run_at", new Date().toISOString())
       .order("next_run_at", { ascending: true })
@@ -676,7 +740,7 @@ export async function runDueExecutions(limit = 20) {
     } catch (error: any) {
       const attempts = row.attempts + 1;
       const message = String(error?.message ?? error);
-      if (error instanceof ProviderNotConfiguredError || attempts >= MAX_ATTEMPTS) {
+      if (error instanceof FollowUpError || row.follow_up_started_at || error instanceof ProviderNotConfiguredError || attempts >= MAX_ATTEMPTS) {
         await db
           .from("automation_executions")
           .update({
@@ -685,7 +749,7 @@ export async function runDueExecutions(limit = 20) {
             last_error: message,
             updated_at: new Date().toISOString(),
           })
-          .eq("id", row.id);
+          .eq("id", row.id).eq("status", "RUNNING");
         await log("EXECUTION_FAILED", "ERROR", { attempts, error: message }, row.id);
       } else {
         const delay = RETRY_BACKOFF_SECONDS[attempts - 1] ?? 900;
@@ -698,7 +762,7 @@ export async function runDueExecutions(limit = 20) {
             next_run_at: new Date(Date.now() + delay * 1000).toISOString(),
             updated_at: new Date().toISOString(),
           })
-          .eq("id", row.id);
+          .eq("id", row.id).eq("status", "RUNNING");
         await log("RETRY_SCHEDULED", "WARN", { attempts, delay, error: message }, row.id);
       }
     }

@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export interface SessionState {
   configured: boolean;
@@ -117,7 +118,9 @@ export const registerWebhook = createServerFn({ method: "POST" })
 
 /* ------------------------------- Automacoes ------------------------------- */
 
-export const listAutomations = createServerFn({ method: "GET" }).handler(async () => {
+export const listAutomations = createServerFn({ method: "GET" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+    const { requireCrmAccess } = await import("./access.server");
+    await requireCrmAccess(context);
   const { getDb } = await import("./db.server");
   const db = getDb();
   const { data: automations } = await db
@@ -134,7 +137,7 @@ export const listAutomations = createServerFn({ method: "GET" }).handler(async (
   };
 });
 
-export const saveAutomation = createServerFn({ method: "POST" })
+export const saveAutomation = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(
     (data: {
       id?: string;
@@ -143,24 +146,34 @@ export const saveAutomation = createServerFn({ method: "POST" })
       steps: { type: string; config: Record<string, unknown> }[];
     }) => data,
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    const { requireCrmAccess } = await import("./access.server");
+    await requireCrmAccess(context);
     const { getDb, log } = await import("./db.server");
     const db = getDb();
     let automationId = data.id;
     // Tempo de espera sempre em segundos inteiros (unidade única do motor).
+    const { waitSeconds } = await import("./follow-up");
     const steps = data.steps.map((step) =>
-      step.type === "WAIT"
-        ? { ...step, config: { ...step.config, seconds: Math.max(1, Math.round(Number(step.config?.["seconds"]) || 0)) } }
+      (step.type === "WAIT" || step.type === "WAIT_FOR_REPLY")
+        ? { ...step, config: { ...step.config, seconds: waitSeconds(step.config?.["seconds"]) } }
         : step,
     );
+    let existingSteps: { id: string; order_index: number }[] = [];
     if (automationId) {
       const { error: upErr } = await db
         .from("automations")
         .update({ name: data.name, status: data.status, updated_at: new Date().toISOString() })
         .eq("id", automationId);
       if (upErr) throw upErr;
-      const { error: delErr } = await db.from("automation_steps").delete().eq("automation_id", automationId);
-      if (delErr) throw delErr;
+      const { data: oldSteps, error: readError } = await db.from("automation_steps").select("id, order_index").eq("automation_id", automationId);
+      if (readError) throw readError;
+      existingSteps = oldSteps ?? [];
+      const { count: activeFollowUps } = await db.from("automation_executions").select("id", { count: "exact", head: true }).eq("automation_id", automationId).not("follow_up_started_at", "is", null).in("status", ["PENDING", "WAITING", "RUNNING", "PAUSED"]);
+      if (activeFollowUps) {
+        const { data: types } = await db.from("automation_steps").select("type, order_index").eq("automation_id", automationId).order("order_index");
+        if (types?.length !== steps.length || types?.some((step, index) => step.type !== steps[index]?.type)) throw new Error("Encerre os follow-ups ativos antes de alterar a ordem ou o tipo das etapas.");
+      }
     } else {
       const { data: created, error } = await db
         .from("automations")
@@ -170,15 +183,24 @@ export const saveAutomation = createServerFn({ method: "POST" })
       if (error) throw error;
       automationId = created.id;
     }
+    if (!automationId) throw new Error("Não foi possível salvar a automação.");
+    const savedId = automationId;
     if (steps.length) {
-      const { error } = await db.from("automation_steps").insert(
+      const { error } = await db.from("automation_steps").upsert(
         steps.map((step, index) => ({
-          automation_id: automationId!,
+          ...(existingSteps.find((old) => old.order_index === index) ? { id: existingSteps.find((old) => old.order_index === index)?.id } : {}),
+          automation_id: savedId,
           order_index: index,
           type: step.type,
           config: step.config as never,
         })),
       );
+      if (error) throw error;
+    }
+
+    const removedIds = existingSteps.filter((step) => step.order_index >= steps.length).map((step) => step.id);
+    if (removedIds.length) {
+      const { error } = await db.from("automation_steps").delete().in("id", removedIds);
       if (error) throw error;
     }
 
@@ -188,16 +210,16 @@ export const saveAutomation = createServerFn({ method: "POST" })
     const { data: waiting } = await db
       .from("automation_executions")
       .select("id, current_step")
-      .eq("automation_id", automationId!)
+      .eq("automation_id", savedId)
       .eq("status", "WAITING");
     for (const ex of waiting ?? []) {
       const prev = steps[ex.current_step - 1];
-      if (!prev || prev.type !== "WAIT") continue;
+      if (!prev || (prev.type !== "WAIT" && prev.type !== "WAIT_FOR_REPLY")) continue;
       const { data: lg } = await db
         .from("automation_logs")
         .select("created_at")
         .eq("execution_id", ex.id)
-        .eq("event", "WAIT_SCHEDULED")
+        .eq("event", prev.type === "WAIT_FOR_REPLY" ? "FOLLOW_UP_WAIT_SCHEDULED" : "WAIT_SCHEDULED")
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -214,7 +236,7 @@ export const saveAutomation = createServerFn({ method: "POST" })
     }
 
     await log("AUTOMATION_SAVED", "OK", { automationId, steps: steps.length, rescheduled });
-    return { id: automationId!, rescheduled };
+    return { id: savedId, rescheduled };
   });
 
 export const deleteAutomation = createServerFn({ method: "POST" })
@@ -256,7 +278,9 @@ export const createLead = createServerFn({ method: "POST" })
 
 /* ------------------------------- Execucoes -------------------------------- */
 
-export const listExecutions = createServerFn({ method: "GET" }).handler(async () => {
+export const listExecutions = createServerFn({ method: "GET" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+    const { requireCrmAccess } = await import("./access.server");
+    await requireCrmAccess(context);
   const { getDb } = await import("./db.server");
   const db = getDb();
   const { data: executions } = await db
@@ -273,7 +297,9 @@ export const listExecutions = createServerFn({ method: "GET" }).handler(async ()
   return { executions: executions ?? [], logs: logs ?? [], automations: automations ?? [] };
 });
 
-export const tickNow = createServerFn({ method: "POST" }).handler(async () => {
+export const tickNow = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+    const { requireCrmAccess } = await import("./access.server");
+    await requireCrmAccess(context);
   const { runDueExecutions } = await import("./engine.server");
   return runDueExecutions();
 });

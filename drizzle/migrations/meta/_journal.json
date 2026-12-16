@@ -85,6 +85,13 @@
       "when": 1797019006460,
       "tag": "0011_enforce_roles_on_selected_data_functions",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797445006314,
+      "tag": "0012_automation_ai_follow_up",
+      "breakpoints": true
     }
   ]
 }

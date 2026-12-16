@@ -20,3 +20,6 @@
 - Inbox UI (/atendimento) reads via inbox.functions.ts and sends via sendMessageIdempotent; never demo data. Why: single real backend for every screen.
 - CRM data access requires `user_roles` (attendant or admin) checked in RLS, SQL functions and every service-role server function via `access.server.ts`; SLA settings are admin-only. Why: signed-in alone must not expose customer phones.
 - Automation message variables are rendered by `automation-variables.server.ts` from a fresh lead-ID lookup at each SEND_MESSAGE, using the shared pure renderer and existing sender. Why: keep templates reusable without stale or cross-contact data or provider changes.
+
+- Follow-up waits and cancellation are durable execution state; inbound messages cancel via a database trigger, and the shared sender rechecks replies before calling the existing provider. Why: closed browsers and concurrent workers must not restart cancelled sequences.
+- AI follow-ups use the gateway SDK on the server and fail without automatic inference replay; pause/resume preserves remaining wait and step IDs survive editor saves. Why: avoid duplicate sends, unknown-outcome billing, and reset timers.

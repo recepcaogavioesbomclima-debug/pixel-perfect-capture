@@ -52,10 +52,15 @@ export type Database = {
           completed_at: string | null
           created_at: string
           current_step: number
+          follow_up_attempts: number
+          follow_up_cancel_reason: string | null
+          follow_up_cancelled_at: string | null
+          follow_up_started_at: string | null
           id: string
           last_error: string | null
           lead_id: string | null
           next_run_at: string
+          paused_at: string | null
           pending_reply_at: string | null
           phone: string
           replied: boolean
@@ -70,10 +75,15 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           current_step?: number
+          follow_up_attempts?: number
+          follow_up_cancel_reason?: string | null
+          follow_up_cancelled_at?: string | null
+          follow_up_started_at?: string | null
           id?: string
           last_error?: string | null
           lead_id?: string | null
           next_run_at?: string
+          paused_at?: string | null
           pending_reply_at?: string | null
           phone: string
           replied?: boolean
@@ -87,10 +97,15 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           current_step?: number
+          follow_up_attempts?: number
+          follow_up_cancel_reason?: string | null
+          follow_up_cancelled_at?: string | null
+          follow_up_started_at?: string | null
           id?: string
           last_error?: string | null
           lead_id?: string | null
           next_run_at?: string
+          paused_at?: string | null
           pending_reply_at?: string | null
           phone?: string
           replied?: boolean

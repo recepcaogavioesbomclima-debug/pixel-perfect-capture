@@ -5,6 +5,8 @@ import { useState } from "react";
 
 import { Nav, StatusBadge } from "@/components/Nav";
 import { deleteAutomation, listAutomations, saveAutomation } from "@/lib/app.functions";
+import { Button } from "@/components/ui/button";
+import { REPLY_WAIT_PRESETS } from "@/lib/follow-up";
 import { AutomationMessageInput } from "@/components/AutomationMessageInput";
 
 export const Route = createFileRoute("/automacoes")({
@@ -27,7 +29,7 @@ export const Route = createFileRoute("/automacoes")({
   component: Page,
 });
 
-type StepType = "SEND_MESSAGE" | "WAIT" | "CHECK_CONDITION" | "END_AUTOMATION" | "PAUSE_AUTOMATION";
+type StepType = "SEND_MESSAGE" | "WAIT_FOR_REPLY" | "AI_FOLLOW_UP" | "WAIT" | "CHECK_CONDITION" | "END_AUTOMATION" | "PAUSE_AUTOMATION";
 
 interface Step {
   type: StepType;
@@ -39,11 +41,10 @@ const DEFAULT_STEPS: Step[] = [
     type: "SEND_MESSAGE",
     config: { message: "Olá! Tudo bem? Somos da Academia Gaviões 24h 🦅 Quer conhecer nossos planos?" },
   },
-  { type: "WAIT", config: { seconds: 7200 } },
-  { type: "CHECK_CONDITION", config: { replied: true, ifTrue: "END", ifFalse: "CONTINUE" } },
-  { type: "SEND_MESSAGE", config: { message: "Passando para confirmar: posso te enviar os valores?" } },
-  { type: "WAIT", config: { seconds: 7200 } },
-  { type: "CHECK_CONDITION", config: { replied: true, ifTrue: "END", ifFalse: "CONTINUE" } },
+  { type: "WAIT_FOR_REPLY", config: { seconds: 7200 } },
+  { type: "AI_FOLLOW_UP", config: {} },
+  { type: "WAIT_FOR_REPLY", config: { seconds: 86400 } },
+  { type: "AI_FOLLOW_UP", config: {} },
   { type: "END_AUTOMATION", config: {} },
 ];
 
@@ -108,7 +109,7 @@ function Page() {
                   <span className="text-muted-foreground">{automation.trigger}</span>
                   <span className="text-muted-foreground">{count} etapas</span>
                   <div className="ml-auto flex gap-2">
-                    <button
+                    <Button variant="outline"
                       className="rounded-md border border-input px-3 py-1.5 text-xs hover:bg-accent"
                       onClick={() => {
                         setEditingId(automation.id);
@@ -122,8 +123,8 @@ function Page() {
                       }}
                     >
                       Editar
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="outline"
                       className="rounded-md border border-input px-3 py-1.5 text-xs hover:bg-accent"
                       onClick={() =>
                         saveFn({
@@ -139,13 +140,13 @@ function Page() {
                       }
                     >
                       {automation.status === "ACTIVE" ? "Desativar" : "Ativar"}
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="outline"
                       className="rounded-md border border-input px-3 py-1.5 text-xs text-destructive hover:bg-accent"
                       onClick={() => deleteMutation.mutate(automation.id)}
                     >
                       Excluir
-                    </button>
+                    </Button>
                   </div>
                 </div>
               );
@@ -188,22 +189,24 @@ function Page() {
                   <select
                     value={step.type}
                     onChange={(event) =>
-                      updateStep(index, { type: event.target.value as StepType, config: {} })
+                      updateStep(index, { type: event.target.value as StepType, config: event.target.value === "WAIT_FOR_REPLY" ? { seconds: 7200 } : {} })
                     }
                     className="rounded-md border border-input bg-background px-2 py-1.5 text-sm"
                   >
                     <option value="SEND_MESSAGE">SEND_MESSAGE</option>
                     <option value="WAIT">WAIT</option>
+                    <option value="WAIT_FOR_REPLY">AGUARDAR RESPOSTA</option>
+                    <option value="AI_FOLLOW_UP">FOLLOW-UP COM IA</option>
                     <option value="CHECK_CONDITION">CHECK_CONDITION</option>
                     <option value="END_AUTOMATION">END_AUTOMATION</option>
                     <option value="PAUSE_AUTOMATION">PAUSE_AUTOMATION</option>
                   </select>
-                  <button
+                  <Button variant="outline"
                     className="ml-auto rounded-md border border-input px-2 py-1 text-xs hover:bg-accent"
                     onClick={() => setSteps((s) => s.filter((_, i) => i !== index))}
                   >
                     Remover
-                  </button>
+                  </Button>
                 </div>
 
                 {step.type === "SEND_MESSAGE" ? (
@@ -214,6 +217,10 @@ function Page() {
                     }
                     stepNumber={index + 1}
                   />
+                ) : null}
+
+                {step.type === "WAIT_FOR_REPLY" ? (
+                  <ReplyWaitInput seconds={Number(step.config["seconds"] ?? 7200)} onChange={(seconds) => updateStep(index, { config: { ...step.config, seconds } })} />
                 ) : null}
 
                 {step.type === "WAIT" ? (
@@ -267,22 +274,22 @@ function Page() {
           </ol>
 
           <div className="mt-4 flex flex-wrap gap-2">
-            <button
+            <Button variant="outline"
               className="rounded-md border border-input px-3 py-2 text-sm hover:bg-accent"
               onClick={() => setSteps((s) => [...s, { type: "SEND_MESSAGE", config: { message: "" } }])}
             >
               + Etapa
-            </button>
-            <button
+            </Button>
+            <Button
               className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
               disabled={saveMutation.isPending}
               onClick={() => saveMutation.mutate()}
             >
               {saveMutation.isPending ? "Salvando..." : "Salvar automação"}
-            </button>
+            </Button>
             {notice ? <span className="self-center text-sm text-muted-foreground">{notice}</span> : null}
             {editingId ? (
-              <button
+              <Button variant="outline"
                 className="rounded-md border border-input px-3 py-2 text-sm hover:bg-accent"
                 onClick={() => {
                   setEditingId(null);
@@ -291,7 +298,7 @@ function Page() {
                 }}
               >
                 Cancelar edição
-              </button>
+              </Button>
             ) : null}
           </div>
         </section>
@@ -332,4 +339,18 @@ function WaitInput({ seconds, onChange }: { seconds: number; onChange: (s: numbe
       <span className="text-muted-foreground">de espera ({seconds}s)</span>
     </div>
   );
+}
+
+function ReplyWaitInput({ seconds, onChange }: { seconds: number; onChange: (seconds: number) => void }) {
+  const [custom, setCustom] = useState(!REPLY_WAIT_PRESETS.some((preset) => preset === seconds));
+  return <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+    <select aria-label="Tempo para aguardar resposta" value={custom ? "custom" : seconds} onChange={(event) => {
+      setCustom(event.target.value === "custom");
+      if (event.target.value !== "custom") onChange(Number(event.target.value));
+    }} className="rounded-md border border-input bg-background px-3 py-2">
+      {REPLY_WAIT_PRESETS.map((preset) => <option key={preset} value={preset}>{preset < 3600 ? `${preset / 60} minutos` : `${preset / 3600} ${preset === 3600 ? "hora" : "horas"}`}</option>)}
+      <option value="custom">Personalizar tempo de espera</option>
+    </select>
+    {custom ? <WaitInput seconds={seconds} onChange={onChange} /> : null}
+  </div>;
 }

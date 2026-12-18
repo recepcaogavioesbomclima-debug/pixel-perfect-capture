@@ -335,6 +335,60 @@ export type Database = {
         }
         Relationships: []
       }
+      conversation_classifications: {
+        Row: {
+          automation_paused: boolean
+          category: string
+          classified_at: string
+          confidence: number
+          context: NonNullable<Json>
+          id: string
+          matched_keywords: string[]
+          message_id: string | null
+          needs_human: boolean
+          phone: string
+          priority: string
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          automation_paused: boolean
+          category: string
+          classified_at?: string
+          confidence: number
+          context?: NonNullable<Json>
+          id?: string
+          matched_keywords?: string[]
+          message_id?: string | null
+          needs_human: boolean
+          phone: string
+          priority: string
+          reason: string
+        }
+        Update: {
+          automation_paused?: boolean
+          category?: string
+          classified_at?: string
+          confidence?: number
+          context?: NonNullable<Json>
+          id?: string
+          matched_keywords?: string[]
+          message_id?: string | null
+          needs_human?: boolean
+          phone?: string
+          priority?: string
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversation_classifications_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       evolution_config: {
         Row: {
           api_key: string
@@ -424,28 +478,37 @@ export type Database = {
       }
       inbound_alerts: {
         Row: {
+          category: string | null
           contact_name: string | null
           id: string
           message_id: string
           phone: string
           preview: string | null
+          priority: string | null
+          reason: string | null
           received_at: string
         }
         ComputedFields: never
         Insert: {
+          category?: string | null
           contact_name?: string | null
           id?: string
           message_id: string
           phone: string
           preview?: string | null
+          priority?: string | null
+          reason?: string | null
           received_at?: string
         }
         Update: {
+          category?: string | null
           contact_name?: string | null
           id?: string
           message_id?: string
           phone?: string
           preview?: string | null
+          priority?: string | null
+          reason?: string | null
           received_at?: string
         }
         Relationships: [
@@ -669,7 +732,13 @@ export type Database = {
       }
       messages: {
         Row: {
+          author: string | null
+          automation_id: string | null
+          category: string | null
           chat_id: string | null
+          classification_confidence: number | null
+          classification_reason: string | null
+          contact_name: string | null
           content: string | null
           created_at: string
           direction: string
@@ -677,15 +746,28 @@ export type Database = {
           execution_id: string | null
           id: string
           idempotency_key: string | null
+          is_complaint: boolean
+          is_interested: boolean
+          matched_keywords: string[]
+          needs_human: boolean
           phone: string
+          priority: string | null
           provider_message_id: string | null
+          read_at: string | null
+          responded_to_automation: boolean
           sender: string | null
           status: string
           type: string
         }
         ComputedFields: never
         Insert: {
+          author?: string | null
+          automation_id?: string | null
+          category?: string | null
           chat_id?: string | null
+          classification_confidence?: number | null
+          classification_reason?: string | null
+          contact_name?: string | null
           content?: string | null
           created_at?: string
           direction: string
@@ -693,14 +775,27 @@ export type Database = {
           execution_id?: string | null
           id?: string
           idempotency_key?: string | null
+          is_complaint?: boolean
+          is_interested?: boolean
+          matched_keywords?: string[]
+          needs_human?: boolean
           phone: string
+          priority?: string | null
           provider_message_id?: string | null
+          read_at?: string | null
+          responded_to_automation?: boolean
           sender?: string | null
           status?: string
           type?: string
         }
         Update: {
+          author?: string | null
+          automation_id?: string | null
+          category?: string | null
           chat_id?: string | null
+          classification_confidence?: number | null
+          classification_reason?: string | null
+          contact_name?: string | null
           content?: string | null
           created_at?: string
           direction?: string
@@ -708,13 +803,28 @@ export type Database = {
           execution_id?: string | null
           id?: string
           idempotency_key?: string | null
+          is_complaint?: boolean
+          is_interested?: boolean
+          matched_keywords?: string[]
+          needs_human?: boolean
           phone?: string
+          priority?: string | null
           provider_message_id?: string | null
+          read_at?: string | null
+          responded_to_automation?: boolean
           sender?: string | null
           status?: string
           type?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "messages_automation_id_fkey"
+            columns: ["automation_id"]
+            isOneToOne: false
+            referencedRelation: "automations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       reactivation_audit: {
         Row: {
@@ -1235,6 +1345,19 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      inbox_conversation_messages: {
+        Args: {
+          _before_at?: string
+          _before_id?: string
+          _limit?: number
+          _phone: string
+        }
+        Returns: Json[]
+      }
+      inbox_conversation_summaries: {
+        Args: { _limit?: number; _offset?: number }
+        Returns: Json[]
       }
       reactivation_block: {
         Args: { _last?: string; _phone: string }
